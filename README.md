@@ -1,103 +1,101 @@
-# zoxot
+# ceqap
 
-zoxot is a Python utility that inspects geographic coordinates for lonlat stats issues and returns a precise exit code.
+Want to check sequence usage in SQL without adopting a large toolkit? This small Python program, ceqap, handles exactly that task.
 
-zoxot - lonlat stats for geographic coordinates, in Python
+ceqap - tiny Python helper that audits sequences in SQL
 
 
-## Documentation
+## Where to read more
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about lonlat stats
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/gomyx/zoxot/releases) and [wiki](https://github.com/gomyx/zoxot/wiki)
+- [Operating guide](./USAGE.md) - how to invoke it, switches and return values
+- [Rationale](./DESIGN.md) - what it covers and why reports look as they do
+- [Asked often](./FAQ.md) - sequence audit answers
+- [Version notes](./CHANGELOG.md) - differences between releases
+- [Worked samples](./EXAMPLES.md) - inputs paired with results
+- [Downloads](../../releases), and a [community wiki](../../wiki)
 
-## Motivation
+## Reason to exist
 
-It is easy to assume this is solved. It is not: distance on a sphere is not Euclidean; haversine is the usual approximation, while degrees-minutes-seconds strings use several symbol conventions.
+Teams usually run into this only in corner situations, so mistakes creep in: text inside remarks may mislead a simple statement splitter, while the final `;` is mandatory for certain clients and dispensable for others.
 
-## Getting it
-
-```sh
-pip install git+https://github.com/gomyx/zoxot
-```
-
-Single file, standard library only. Works on Python 3.10 or newer.
-
-## Running it
+## Getting set up
 
 ```sh
-python -m zoxot sample.geo
+python -m pip install -U git+ssh://git@github.com/fehoz/ceqap
 ```
 
-From code:
+It has zero dependencies when running. Tested with Python 3.10+.
+
+## How to run
+
+```sh
+python -m ceqap queries.sql
+```
+
+It can also be called programmatically:
 
 ```python
-from main import run
+import main
 
-code = run(["--fail-fast", "sample.geo"])
-raise SystemExit(code)
+rc = main.run(["--fix", "schema.sql"])
+print(rc)
 ```
 
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+Exit status is 0 when every statement passes, 1 when something needs attention, 4 on bad input.
 
-## Flags
+## Options
 
-| Option | Effect |
+| Switch | Behaviour |
 |---|---|
-| `--silent` | suppress output; rely on the exit code |
-| `--format ndjson` | one JSON object per finding |
-| `--write` | save a repaired copy as <input>.fixed |
-| `--fail-fast` | stop at the first finding |
-| `-` | read from stdin |
+| `--strict` | fail on the first problem instead of collecting all of them |
+| `--fix` | save a repaired duplicate beside the source |
+| `--report json` | emit each finding as its own JSON line |
 
-## What it catches
+## Tricky cases covered
 
-- Polygons that cross the antimeridian need special handling.
-- WGS84 and web mercator coordinates look alike but are not interchangeable.
-- GeoJSON puts longitude before latitude, the reverse of most maps.
-- Ring winding order matters in GeoJSON RFC 7946.
+- A semicolon can sit inside quoted text.
+- Identifier quoting differs between dialects (double quotes, backticks, brackets).
+- Keywords are case-insensitive but identifiers may not be.
+- Testing for NULL requires IS NULL rather than an equals sign.
 
-## Questions
+## Common questions
 
-**Why one file?**
-So it can be vendored into a repo and reviewed in a few minutes.
+**Does output vary between runs?**
+No, it holds steady. Results come sorted, hence repeating a run on one file gives matching text.
 
-**Will it modify my geographic coordinates?**
-No. `--write` creates a separate file and leaves the original alone.
+**How does it handle big files?**
+Where possible, SQL is consumed incrementally, keeping RAM roughly constant.
 
 
-## Known gaps
+## Trade-offs
 
-Speed is secondary to correct, repeatable results.
+It favours predictable behaviour over speed on pathological inputs.
 
-## Helping out
+## Getting involved
 
-If it mis-reports something, attach the input; that is all I need.
+A report that includes a tiny example which fails helps the most.
 
-## Notes on geographic coordinates
+## Background
 
-Distance on a sphere is not Euclidean; haversine is the usual approximation. Degrees-minutes-seconds strings use several symbol conventions. Polygons that cross the antimeridian need special handling. WGS84 and web mercator coordinates look alike but are not interchangeable. GeoJSON puts longitude before latitude, the reverse of most maps. Ring winding order matters in GeoJSON RFC 7946.
+Remarks are able to conceal pieces of a query from a simplistic splitter. A trailing semicolon is optional in some clients and required in others. Quoted strings may hold the ; character. Name quoting varies by engine: brackets, backticks or double quotes. Keywords are case-insensitive but identifiers may not be. NULL comparisons need IS NULL, not =.
 
-## Sample output
+## What results look like
 
 ```
-zoxot [note] point #1: distance on a sphere is not Euclidean; haversine is the usua
-zoxot [note] point #2: degrees-minutes-seconds strings use several symbol conventio
-zoxot [repair] point #3: polygons that cross the antimeridian need special handling
-zoxot [note] point #4: WGS84 and web mercator coordinates look alike but are not in
+ceqap: statement 1: ok - comments can hide parts of a statement from naive splitters
+ceqap: statement 2: fix - a trailing semicolon is optional in some clients and require
+ceqap: statement 3: ok - string literals may contain semicolons
+ceqap: statement 4: ok - identifier quoting differs between dialects (double quotes, 
 ```
 
-## Tests
+## Testing
 
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
+All the tricky cases go through main.py, with output matched exactly against saved files. Every repaired defect gets its own sample and expected result.
 
-## Choices made
+## Design choices
 
-Findings go to stdout, diagnostics to stderr. Ambiguity is reported, never guessed. Flags only, no config file.
+Where meaning is unclear, that is reported and nothing is assumed. Behaviour is set by switches alone, with no settings file. Results are printed to standard output, failures to the error stream.
 
-## History
+## Changelog
 
-- v0.1.0: initial tagged release.
+- 0.1.0: first release.
